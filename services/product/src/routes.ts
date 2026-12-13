@@ -12,17 +12,43 @@
  */
 
 import { Router, type Response } from "express";
-import { NotFoundError, parseOrThrow, requireAdmin } from "@shopsphere/shared";
+import {
+  NotFoundError,
+  parseOrThrow,
+  requireAdmin,
+  requireInternalCaller,
+} from "@shopsphere/shared";
 import type { CacheStatus } from "./cache";
+import { config } from "./config";
 import {
   createProductSchema,
   listQuerySchema,
   objectIdSchema,
+  stockItemsSchema,
   updateProductSchema,
 } from "./schemas";
 import * as productService from "./services/productService";
+import * as stockService from "./services/stockService";
 
 export const productRouter = Router();
+
+// ---------------------------------------------------------------------------
+// INTERNAL endpoints - only for other services (order service at checkout).
+// Protected by a shared secret, AND the gateway refuses to proxy any /internal
+// path. Registered first so "/internal" is never mistaken for a product id.
+// ---------------------------------------------------------------------------
+productRouter.post("/internal/stock/reserve", async (req, res) => {
+  requireInternalCaller(req, config.internalToken);
+  const { items } = parseOrThrow(stockItemsSchema, req.body);
+  res.json({ items: await stockService.reserveStock(items) });
+});
+
+productRouter.post("/internal/stock/release", async (req, res) => {
+  requireInternalCaller(req, config.internalToken);
+  const { items } = parseOrThrow(stockItemsSchema, req.body);
+  await stockService.releaseStock(items);
+  res.status(204).end();
+});
 
 function sendCached(res: Response, result: { value: unknown; cache: CacheStatus }): void {
   res.setHeader("X-Cache", result.cache);

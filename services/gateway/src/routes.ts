@@ -38,8 +38,31 @@ const authLimiter = rateLimit({
   max: config.rateLimit.authMax,
 });
 
+/**
+ * Services expose /internal/* endpoints for EACH OTHER (e.g. "reserve stock").
+ * They must never be reachable from the internet, so the gateway refuses any
+ * path containing an "internal" segment - even URL-encoded tricks like
+ * /api/products/%69nternal/... (we decode before checking).
+ * The services ALSO require a secret token: two independent layers.
+ */
+const blockInternalPaths: RequestHandler = (req, res, next) => {
+  let path = req.path;
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    // malformed encoding: check the raw path
+  }
+  if (/(^|\/)internal(\/|$)/i.test(path)) {
+    res.status(404).json({ error: { code: "NOT_FOUND", message: "Route not found" } });
+    return;
+  }
+  next();
+};
+
 export function buildApiRouter(): Router {
   const router = Router();
+
+  router.use(blockInternalPaths);
 
   // Credential endpoints: extra rate limit BEFORE proxying.
   router.post(["/auth/login", "/auth/register"], authLimiter);

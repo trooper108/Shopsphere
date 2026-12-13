@@ -75,5 +75,20 @@ export const updateProductSchema = z
   .strict()
   .refine((body) => Object.keys(body).length > 0, { message: "Provide at least one field" });
 
+/** Body of the internal reserve/release endpoints. */
+export const stockItemsSchema = z
+  .object({
+    items: z
+      .array(
+        z.object({
+          productId: objectIdSchema,
+          quantity: z.number().int().min(1).max(99),
+        }),
+      )
+      .min(1)
+      .max(50),
+  })
+  .strict();
+
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;

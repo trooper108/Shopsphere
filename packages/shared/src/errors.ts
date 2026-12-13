@@ -51,6 +51,13 @@ export class NotFoundError extends AppError {
   }
 }
 
+/** A service we depend on is down or too slow. */
+export class ServiceUnavailableError extends AppError {
+  constructor(service: string) {
+    super(503, "SERVICE_UNAVAILABLE", `The ${service} service is currently unavailable`);
+  }
+}
+
 export class ConflictError extends AppError {
   constructor(message: string, code = "CONFLICT") {
     super(409, code, message);

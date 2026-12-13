@@ -6,3 +6,5 @@ export * from "./errors";
 export * from "./logger";
 export * from "./http";
 export * from "./redis";
+export * from "./postgres";
+export * from "./serviceClient";

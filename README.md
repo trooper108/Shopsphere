@@ -33,6 +33,8 @@ npm run infra:up              # start Postgres, MongoDB, Redis, RabbitMQ
 npm run seed                  # admin + demo accounts, sample products
 npm run dev:auth              # auth service on :4001
 npm run dev:product           # product service on :4002
+npm run dev:cart              # cart service on :4003
+npm run dev:order             # order service on :4004
 npm run dev:gateway           # gateway on :4000 -> http://localhost:4000/health
 ```
 
@@ -90,6 +92,30 @@ strict schemas, parameterized SQL, timing-safe login, and roles enforced by a DB
 MongoDB with text and compound indexes, prices stored as integer cents, Redis cache-aside
 caching (versioned list keys, `X-Cache: HIT/MISS` header), and admin checks at both the
 gateway and the service (defense in depth). Seed sample data with `npm run seed`.
+
+## Cart and order services
+
+| Endpoint                          | Access        | Notes                                                 |
+| --------------------------------- | ------------- | ----------------------------------------------------- |
+| `GET /api/cart`                   | user          | cart with live prices and stock flags                 |
+| `POST /api/cart/items`            | user          | `{ productId, quantity }` adds to existing quantity   |
+| `PUT /api/cart/items/:productId`  | user          | `{ quantity }` exact quantity, `0` removes            |
+| `DELETE /api/cart/items/:id`, `/` | user          | remove one product / empty the cart                   |
+| `POST /api/orders`                | user          | checkout: cart becomes a `pending` order              |
+| `GET /api/orders`                 | user / admin  | own orders; admins can pass `?scope=all`              |
+| `GET /api/orders/:id`             | owner / admin | items + status history (others get 404)               |
+| `POST /api/orders/:id/cancel`     | owner / admin | users may cancel only `pending` orders                |
+| `PATCH /api/orders/:id/status`    | admin         | `{ status, reason? }`, validated by the state machine |
+
+Order status flow: `pending → paid → shipped → delivered`, with `pending/paid → cancelled`.
+
+- **Cart** lives in a Redis hash per user (ids and quantities only, 30-day expiry).
+- **Checkout** is a saga: read cart → reserve stock atomically in MongoDB (with compensation
+  if any item fails) → save order, items and history in one Postgres transaction → clear cart.
+  Prices come from the product service, never from the client.
+- **Orders** use row locks (`SELECT … FOR UPDATE`) for status changes, an append-only audit
+  trail, price snapshots per item, and 404 responses for other users' orders (IDOR protection).
+- **Internal endpoints** (`/internal/*`) require a shared secret and are blocked by the gateway.
 
 ## Useful scripts
 

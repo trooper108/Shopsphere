@@ -14,10 +14,12 @@
   },
   "dependencies": {
     "ioredis": "^6.1.1",
+    "pg": "^8.23.1",
     "pino": "^10.4.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
+    "@types/pg": "^8.23.1",
     "pino-pretty": "^13.2.0",
     "zod": "^4.6.7"
   }
