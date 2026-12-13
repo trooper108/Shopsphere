@@ -1,0 +1,8 @@
+# Windows uses CRLF line endings, Linux/Mac use LF. Mixing them makes Git
+# show every line as "changed". This forces LF in the repository for all text
+# files, so diffs stay clean and shell scripts still run inside Linux containers.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary

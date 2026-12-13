@@ -1,0 +1,9 @@
+{
+  // Re-use all the settings from the root, then add what's specific to this package.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src", // our TypeScript lives here...
+    "outDir": "dist" // ...and compiled JavaScript goes here.
+  },
+  "include": ["src"]
+}

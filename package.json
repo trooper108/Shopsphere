@@ -1,0 +1,38 @@
+{
+  "//": "ROOT package.json of the ShopSphere monorepo. It is 'private' so it can never be published to npm by accident. Its main job is to declare the WORKSPACES: the sub-folders that are each their own npm package but share ONE node_modules folder and ONE package-lock.json.",
+  "name": "shopsphere",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ShopSphere - an e-commerce platform built with Node.js microservices",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "services/*"
+  ],
+  "scripts": {
+    "postinstall": "npm run build -w @shopsphere/shared",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check",
+    "dev:gateway": "npm run dev -w @shopsphere/gateway",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "infra:logs": "docker compose logs -f"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0"
+  }
+}

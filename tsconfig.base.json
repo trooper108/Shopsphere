@@ -1,0 +1,42 @@
+{
+  // BASE TypeScript settings shared by every service and package.
+  // Each workspace has its own small tsconfig.json that "extends" this file,
+  // so we change a rule in ONE place and every service gets it.
+  "compilerOptions": {
+    // What JavaScript version to output. Node 22+ understands ES2023 natively.
+    "target": "ES2023",
+    "lib": ["ES2023"],
+
+    // "nodenext" = follow Node.js' own rules for modules.
+    // Our package.json files don't say "type": "module", so output is CommonJS
+    // (require/module.exports) - the simplest setup that just works in Node.
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+
+    // Only load type definitions for Node.js (process, Buffer, etc.).
+    "types": ["node"],
+
+    // STRICT MODE: catches the most bugs at compile time. Always keep it on.
+    "strict": true,
+    // arr[i] has type "T | undefined" - forces us to handle missing items.
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+
+    // Lets us write `import express from "express"` for CommonJS libraries.
+    "esModuleInterop": true,
+    // Treat each file as an isolated unit (required by fast tools like tsx).
+    "isolatedModules": true,
+    // Windows is case-insensitive, Linux (Docker, Render) is NOT. This flag
+    // stops "works on my machine" bugs like importing "./User" vs "./user".
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+
+    // Emit .d.ts type files and source maps (stack traces point at .ts lines).
+    "declaration": true,
+    "sourceMap": true
+  }
+}

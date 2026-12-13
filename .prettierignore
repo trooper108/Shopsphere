@@ -1,0 +1,5 @@
+# Files Prettier should never reformat
+node_modules
+dist
+coverage
+package-lock.json

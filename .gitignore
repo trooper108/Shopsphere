@@ -1,0 +1,26 @@
+# Dependencies (re-created by `npm install`, never commit them)
+node_modules/
+
+# Build output (re-created by `npm run build`)
+dist/
+*.tsbuildinfo
+
+# Test coverage reports
+coverage/
+
+# SECRETS! Real environment files must NEVER be committed.
+# Only .env.example (with fake values) goes into Git.
+.env
+.env.*
+!.env.example
+
+# Logs and OS junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Editor folders (but keep shared recommended extensions)
+.idea/
+.vscode/*
+!.vscode/extensions.json
