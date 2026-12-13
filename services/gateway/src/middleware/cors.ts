@@ -38,6 +38,7 @@ export const corsMiddleware = cors({
     "RateLimit-Remaining",
     "RateLimit-Reset",
     "Retry-After",
+    "Idempotent-Replayed",
   ],
   maxAge: 600, // the browser may cache the preflight answer for 10 minutes
 });

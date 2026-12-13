@@ -1,0 +1,21 @@
+{
+  "name": "@shopsphere/payment",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Payment service - mock payment provider, idempotency keys, payment events",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@shopsphere/shared": "^0.1.0",
+    "express": "^5.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6"
+  }
+}

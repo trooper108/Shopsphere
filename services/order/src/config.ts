@@ -14,4 +14,5 @@ export const config = {
   internalToken: requireEnv("INTERNAL_SERVICE_TOKEN"),
   productServiceUrl: optionalEnv("PRODUCT_SERVICE_URL", "http://localhost:4002"),
   cartServiceUrl: optionalEnv("CART_SERVICE_URL", "http://localhost:4003"),
+  rabbitmqUrl: requireEnv("RABBITMQ_URL"),
 } as const;

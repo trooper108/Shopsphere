@@ -11,6 +11,7 @@ export const config = {
   port: numberEnv("PRODUCT_PORT", 4002),
   mongoUrl: requireEnv("PRODUCT_MONGO_URL"),
   redisUrl: requireEnv("REDIS_URL"),
+  rabbitmqUrl: requireEnv("RABBITMQ_URL"),
   /** Shared secret other services send to use /internal/* endpoints. */
   internalToken: requireEnv("INTERNAL_SERVICE_TOKEN"),
 

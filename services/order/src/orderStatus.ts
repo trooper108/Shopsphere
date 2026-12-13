@@ -26,8 +26,3 @@ const TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
 export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
   return TRANSITIONS[from].includes(to);
 }
-
-/** Statuses after which stock has NOT been consumed, so cancelling returns it. */
-export function releasesStockOnCancel(from: OrderStatus): boolean {
-  return from === "pending" || from === "paid";
-}

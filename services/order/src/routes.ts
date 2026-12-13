@@ -10,7 +10,14 @@
 
 import { Router } from "express";
 import { z } from "zod";
-import { NotFoundError, parseOrThrow, requireAdmin, requireUser } from "@shopsphere/shared";
+import {
+  NotFoundError,
+  parseOrThrow,
+  requireAdmin,
+  requireInternalCaller,
+  requireUser,
+} from "@shopsphere/shared";
+import { config } from "./config";
 import { ORDER_STATUSES } from "./orderStatus";
 import * as orderService from "./orderService";
 
@@ -33,6 +40,13 @@ function parseId(raw: unknown): string {
 }
 
 export const orderRouter = Router();
+
+// INTERNAL: the payment service reads an order's amount, owner and status here.
+// Shared-secret protected, and the gateway blocks every /internal path.
+orderRouter.get("/internal/orders/:id", async (req, res) => {
+  requireInternalCaller(req, config.internalToken);
+  res.json(await orderService.getOrderInternal(parseId(req.params.id)));
+});
 
 orderRouter.post("/", async (req, res) => {
   const user = requireUser(req);

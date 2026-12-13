@@ -35,6 +35,8 @@ npm run dev:auth              # auth service on :4001
 npm run dev:product           # product service on :4002
 npm run dev:cart              # cart service on :4003
 npm run dev:order             # order service on :4004
+npm run dev:payment           # payment service on :4005
+npm run dev:notification      # notification service on :4006
 npm run dev:gateway           # gateway on :4000 -> http://localhost:4000/health
 ```
 
@@ -116,6 +118,34 @@ Order status flow: `pending → paid → shipped → delivered`, with `pending/p
 - **Orders** use row locks (`SELECT … FOR UPDATE`) for status changes, an append-only audit
   trail, price snapshots per item, and 404 responses for other users' orders (IDOR protection).
 - **Internal endpoints** (`/internal/*`) require a shared secret and are blocked by the gateway.
+
+## Payments, events and notifications
+
+| Endpoint                 | Access | Notes                                                                              |
+| ------------------------ | ------ | ---------------------------------------------------------------------------------- |
+| `POST /api/payments`     | user   | `{ orderId, method: "mock_success" \| "mock_decline" }` + `Idempotency-Key` header |
+| `GET /api/payments`      | user   | own payments, `?orderId=` filter                                                   |
+| `GET /api/notifications` | user   | newest 50 in-app notifications                                                     |
+
+Event flow over RabbitMQ (topic exchange `shopsphere.events`):
+
+| Event                  | Published by | Consumed by                                     |
+| ---------------------- | ------------ | ----------------------------------------------- |
+| `order.created`        | order        | notification                                    |
+| `payment.succeeded`    | payment      | order (marks order `paid`), notification        |
+| `payment.failed`       | payment      | notification                                    |
+| `order.status_changed` | order        | product (returns stock on cancel), notification |
+
+Reliability and idempotency:
+
+- **Transactional outbox**: events are saved in the same Postgres transaction as the data
+  and published by a background relay, so nothing is lost if RabbitMQ is down.
+- **Idempotent consumers**: duplicate deliveries are ignored (Postgres inbox table, MongoDB
+  unique marker, atomic Redis Lua script).
+- **Idempotency keys** on payments: retries replay the stored response; a partial unique index
+  allows only one successful payment per order.
+- **Retries and dead-letter queues**: failing messages are retried 3 times, then moved to
+  `<queue>.dlq` for inspection in the RabbitMQ UI (http://localhost:15672).
 
 ## Useful scripts
 

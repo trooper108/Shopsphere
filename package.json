@@ -27,7 +27,9 @@
     "seed": "npm run seed -w @shopsphere/auth && npm run seed -w @shopsphere/product",
     "dev:product": "npm run dev -w @shopsphere/product",
     "dev:cart": "npm run dev -w @shopsphere/cart",
-    "dev:order": "npm run dev -w @shopsphere/order"
+    "dev:order": "npm run dev -w @shopsphere/order",
+    "dev:payment": "npm run dev -w @shopsphere/payment",
+    "dev:notification": "npm run dev -w @shopsphere/notification"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

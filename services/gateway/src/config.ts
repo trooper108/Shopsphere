@@ -58,6 +58,7 @@ export const config = {
     cart: optionalEnv("CART_SERVICE_URL", "http://localhost:4003"),
     order: optionalEnv("ORDER_SERVICE_URL", "http://localhost:4004"),
     payment: optionalEnv("PAYMENT_SERVICE_URL", "http://localhost:4005"),
+    notification: optionalEnv("NOTIFICATION_SERVICE_URL", "http://localhost:4006"),
   },
 
   /** How long (ms) to wait for a downstream service before giving up with 504. */

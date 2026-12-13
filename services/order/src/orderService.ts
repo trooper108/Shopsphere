@@ -1,5 +1,5 @@
 /**
- * ORDER BUSINESS LOGIC: checkout, viewing orders, status changes.
+ * ORDER BUSINESS LOGIC: checkout, viewing orders, status changes, payment events.
  */
 
 import type { Request } from "express";
@@ -9,30 +9,30 @@ import {
   ForbiddenError,
   NotFoundError,
   REQUEST_ID_HEADER,
+  addToOutbox,
+  claimEvent,
+  createEvent,
   type AuthUser,
+  type EventOf,
+  type Queryable,
 } from "@shopsphere/shared";
 import * as clients from "./clients";
 import { withTransaction } from "./db";
 import { logger } from "./logger";
 import { orderRepository, type Order } from "./orderRepository";
-import { canTransition, releasesStockOnCancel, type OrderStatus } from "./orderStatus";
+import { canTransition, type OrderStatus } from "./orderStatus";
+
+const SOURCE = "order-service";
 
 /**
  * CHECKOUT - a SAGA across three services.
  *
- * We can't wrap Redis (cart), MongoDB (stock) and Postgres (orders) in ONE
- * database transaction - they're different databases owned by different services.
- * A SAGA is a sequence of LOCAL steps; if a later step fails, we run
- * COMPENSATING actions that undo the earlier steps:
- *
  *   step                         compensation if a LATER step fails
  *   1. read cart                 (nothing to undo - read only)
  *   2. reserve stock (product)   release stock
- *   3. save order (Postgres tx)  -
+ *   3. save order + EVENT        -
+ *      (one Postgres transaction: the order AND its "order.created" outbox row)
  *   4. clear cart                (failure is harmless: order exists, cart just stays)
- *
- * This version is ORCHESTRATED: one service (us) calls each step in turn.
- * Phase 6 adds events, where services react to each other ("choreography").
  */
 export async function checkout(req: Request, user: AuthUser): Promise<Order> {
   // 1. What does the user want to buy?
@@ -42,14 +42,13 @@ export async function checkout(req: Request, user: AuthUser): Promise<Order> {
   if (outOfStock) {
     throw new ConflictError(`Not enough stock for "${outOfStock.name}"`, "OUT_OF_STOCK");
   }
-
   const wanted = cart.items.map(({ productId, quantity }) => ({ productId, quantity }));
 
   // 2. Reserve stock atomically; get authoritative names + prices.
   const reserved = await clients.reserveStock(wanted, req.get(REQUEST_ID_HEADER));
   const totalCents = reserved.reduce((sum, item) => sum + item.priceCents * item.quantity, 0);
 
-  // 3. Save the order, its items and the first history entry in ONE transaction.
+  // 3. Save the order, its items, the first history entry AND the event - atomically.
   let orderId: string;
   try {
     orderId = await withTransaction(async (db) => {
@@ -57,6 +56,17 @@ export async function checkout(req: Request, user: AuthUser): Promise<Order> {
       await orderRepository.addHistory(
         { orderId: id, from: null, to: "pending", changedBy: user.id, reason: "order placed" },
         db,
+      );
+      // TRANSACTIONAL OUTBOX: the event is committed together with the order.
+      await addToOutbox(
+        db,
+        createEvent("order.created", SOURCE, {
+          orderId: id,
+          userId: user.id,
+          totalCents,
+          currency: "INR",
+          items: wanted,
+        }),
       );
       return id;
     });
@@ -81,11 +91,8 @@ export async function checkout(req: Request, user: AuthUser): Promise<Order> {
 }
 
 /**
- * Users may only see THEIR OWN orders. If the order belongs to someone else we
- * answer 404 - not 403 - so attackers can't even learn that the id exists.
- * Accessing other users' objects by changing an id in the URL is called
- * IDOR (Insecure Direct Object Reference), one of the most common API bugs
- * (OWASP API Security #1: Broken Object Level Authorization).
+ * Users may only see THEIR OWN orders. Someone else's order -> 404 (not 403), so
+ * attackers can't even learn the id exists. (IDOR / Broken Object Level Authorization.)
  */
 export async function getOrder(id: string, user: AuthUser): Promise<Order> {
   const order = await orderRepository.findById(id);
@@ -95,11 +102,17 @@ export async function getOrder(id: string, user: AuthUser): Promise<Order> {
   return order;
 }
 
+/** For OTHER SERVICES (payment): no ownership check here - the caller does that. */
+export async function getOrderInternal(id: string): Promise<Order> {
+  const order = await orderRepository.findById(id);
+  if (!order) throw new NotFoundError("Order not found");
+  return order;
+}
+
 export async function listOrders(
   user: AuthUser,
   query: { page: number; limit: number; status?: OrderStatus; scope: "mine" | "all" },
 ) {
-  // Only admins may list everyone's orders.
   if (query.scope === "all" && user.role !== "admin") {
     throw new ForbiddenError("Only admins can list all orders");
   }
@@ -119,8 +132,39 @@ export async function listOrders(
 }
 
 /**
- * Moves an order to a new status - validated by the state machine, inside a
- * transaction with the order row LOCKED, and recorded in the audit trail.
+ * Applies a status change INSIDE an existing transaction: update the row, record
+ * the audit entry, and queue an "order.status_changed" event in the outbox.
+ * Other services react to that event - e.g. the product service returns stock
+ * when an order is cancelled, the notification service tells the customer.
+ */
+async function applyTransition(
+  db: Queryable,
+  order: { id: string; userId: string; status: OrderStatus },
+  to: OrderStatus,
+  changedBy: string,
+  reason?: string,
+): Promise<void> {
+  await orderRepository.updateStatus(order.id, to, db);
+  await orderRepository.addHistory(
+    { orderId: order.id, from: order.status, to, changedBy, reason },
+    db,
+  );
+  const full = await orderRepository.findById(order.id, db);
+  await addToOutbox(
+    db,
+    createEvent("order.status_changed", SOURCE, {
+      orderId: order.id,
+      userId: order.userId,
+      from: order.status,
+      to,
+      items: (full?.items ?? []).map(({ productId, quantity }) => ({ productId, quantity })),
+    }),
+  );
+}
+
+/**
+ * Moves an order to a new status (via HTTP). Validated by the state machine,
+ * with the order row LOCKED for the whole transaction.
  *
  * Permissions: a USER may only cancel their own PENDING order.
  *              An ADMIN may make any transition the state machine allows.
@@ -131,7 +175,7 @@ export async function changeStatus(
   actor: AuthUser,
   reason?: string,
 ): Promise<Order> {
-  const { from, items } = await withTransaction(async (db) => {
+  await withTransaction(async (db) => {
     const order = await orderRepository.findForUpdate(id, db);
     if (!order || (actor.role !== "admin" && order.userId !== actor.id)) {
       throw new NotFoundError("Order not found");
@@ -145,28 +189,43 @@ export async function changeStatus(
         "INVALID_STATUS_TRANSITION",
       );
     }
-
-    await orderRepository.updateStatus(id, to, db);
-    await orderRepository.addHistory(
-      { orderId: id, from: order.status, to, changedBy: actor.id, reason },
-      db,
-    );
-    const full = await orderRepository.findById(id, db);
-    return { from: order.status, items: full?.items ?? [] };
+    await applyTransition(db, order, to, actor.id, reason);
+    logger.info({ orderId: id, from: order.status, to, by: actor.id }, "order status changed");
   });
 
-  logger.info({ orderId: id, from, to, by: actor.id }, "order status changed");
-
-  // Give stock back AFTER the transaction committed. If this call fails the order
-  // is still correctly cancelled, but stock is too low until fixed - Phase 6 makes
-  // this reliable with events and retries.
-  if (to === "cancelled" && releasesStockOnCancel(from)) {
-    await clients
-      .releaseStock(items.map(({ productId, quantity }) => ({ productId, quantity })))
-      .catch((err: unknown) =>
-        logger.error({ err, orderId: id }, "failed to release stock for cancelled order"),
-      );
-  }
-
   return (await orderRepository.findById(id))!;
+}
+
+/**
+ * EVENT HANDLER: "payment.succeeded" -> mark the order as paid.
+ *
+ * IDEMPOTENT: RabbitMQ may deliver this event twice. `claimEvent` records the
+ * event id in the same transaction as the status change, so a duplicate finds
+ * its id already there and is skipped. The order is marked paid exactly once.
+ */
+export async function handlePaymentSucceeded(event: EventOf<"payment.succeeded">): Promise<void> {
+  await withTransaction(async (db) => {
+    if (!(await claimEvent(db, "order.payment-succeeded", event.id))) {
+      logger.info({ eventId: event.id }, "duplicate payment.succeeded ignored");
+      return;
+    }
+
+    const order = await orderRepository.findForUpdate(event.data.orderId, db);
+    if (!order) {
+      logger.error({ orderId: event.data.orderId }, "payment for unknown order");
+      return;
+    }
+    if (!canTransition(order.status, "paid")) {
+      // e.g. the order was cancelled while the payment was processing. A real
+      // system would now trigger a REFUND - flagged loudly for follow-up.
+      logger.error(
+        { orderId: order.id, status: order.status, paymentId: event.data.paymentId },
+        "payment succeeded for an order that cannot be paid - needs refund",
+      );
+      return;
+    }
+
+    await applyTransition(db, order, "paid", "system", `payment ${event.data.paymentId} succeeded`);
+    logger.info({ orderId: order.id, paymentId: event.data.paymentId }, "order marked as paid");
+  });
 }

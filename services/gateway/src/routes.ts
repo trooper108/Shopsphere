@@ -8,6 +8,7 @@
  *   /api/cart/*        cart       logged-in users
  *   /api/orders/*      order      logged-in users
  *   /api/payments/*    payment    logged-in users
+ *   /api/notifications notification logged-in users
  *
  * DEFENSE IN DEPTH: the services will ALSO check permissions themselves (Phase 3-5).
  * If one layer has a bug, the other still protects us. Never rely on a single check.
@@ -72,6 +73,7 @@ export function buildApiRouter(): Router {
   router.use("/cart", requireAuth, proxyTo("cart", config.services.cart));
   router.use("/orders", requireAuth, proxyTo("order", config.services.order));
   router.use("/payments", requireAuth, proxyTo("payment", config.services.payment));
+  router.use("/notifications", requireAuth, proxyTo("notification", config.services.notification));
 
   return router;
 }

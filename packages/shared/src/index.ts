@@ -8,3 +8,6 @@ export * from "./http";
 export * from "./redis";
 export * from "./postgres";
 export * from "./serviceClient";
+export * from "./events";
+export * from "./eventBus";
+export * from "./outbox";

@@ -1,14 +1,27 @@
 /**
  * ORDER SERVICE ENTRY POINT
+ *   1. migrations   2. RabbitMQ (consume payment events)   3. outbox relay   4. HTTP
  */
 
+import { EventBus, startOutboxRelay, type EventOf } from "@shopsphere/shared";
 import { createApp } from "./app";
 import { config } from "./config";
 import { pool, runMigrations } from "./db";
 import { logger } from "./logger";
+import { handlePaymentSucceeded } from "./orderService";
 
 async function main(): Promise<void> {
   await runMigrations();
+
+  const bus = new EventBus(config.rabbitmqUrl, logger);
+  // This service's own queue; RabbitMQ copies every "payment.succeeded" into it.
+  bus.subscribe("order.payment-events", ["payment.succeeded"], (event) =>
+    handlePaymentSucceeded(event as EventOf<"payment.succeeded">),
+  );
+  await bus.start();
+
+  // Publishes events saved in the outbox table (order.created, order.status_changed).
+  const relay = startOutboxRelay({ pool, bus, logger });
 
   const server = createApp().listen(config.port, () => {
     logger.info(`order service listening on http://localhost:${config.port}`);
@@ -16,8 +29,9 @@ async function main(): Promise<void> {
 
   const shutdown = (signal: string) => {
     logger.info(`${signal} received, shutting down`);
+    relay.stop();
     server.close(() => {
-      pool.end().finally(() => process.exit(0));
+      Promise.allSettled([bus.close(), pool.end()]).finally(() => process.exit(0));
     });
     setTimeout(() => process.exit(1), 10_000).unref();
   };
