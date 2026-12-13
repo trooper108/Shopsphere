@@ -4,7 +4,7 @@
  */
 
 import mongoose from "mongoose";
-import { EventBus, type EventOf } from "@shopsphere/shared";
+import { EventBus, installProcessHandlers, type EventOf } from "@shopsphere/shared";
 import { createApp } from "./app";
 import { redis } from "./cache";
 import { config } from "./config";
@@ -12,6 +12,8 @@ import { connectMongo } from "./db/mongo";
 import { ProcessedEvent, handleOrderStatusChanged } from "./events";
 import { logger } from "./logger";
 import { Product } from "./models/Product";
+
+installProcessHandlers(logger);
 
 async function main(): Promise<void> {
   await connectMongo();
@@ -25,7 +27,7 @@ async function main(): Promise<void> {
   );
   await bus.start();
 
-  const server = createApp().listen(config.port, () => {
+  const server = createApp({ bus }).listen(config.port, () => {
     logger.info(`product service listening on http://localhost:${config.port}`);
   });
 

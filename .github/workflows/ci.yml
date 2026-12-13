@@ -1,0 +1,120 @@
+# CONTINUOUS INTEGRATION
+#
+# On every push and pull request, GitHub starts fresh Linux machines and checks
+# that the code is formatted, lints, type-checks, builds and passes ALL tests.
+# A red X on a pull request = don't merge. This is what keeps "main" always working.
+#
+# Two jobs run IN PARALLEL:
+#   quality      fast checks + unit tests (no databases needed)
+#   integration  real Postgres, MongoDB, Redis and RabbitMQ as "service containers"
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same branch cancels the older, now-pointless run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# SECURITY: least privilege - this workflow only needs to read the code.
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Lint, typecheck, build, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm # reuse downloaded packages between runs
+
+      # `npm ci` installs EXACTLY what package-lock.json says (reproducible builds).
+      # Our postinstall script also builds the shared package.
+      - run: npm ci
+
+      # The services read settings from .env; CI uses the safe template values.
+      - run: cp .env.example .env
+
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run test:unit
+
+  integration:
+    name: Integration tests (real databases)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # SERVICE CONTAINERS: Docker containers GitHub starts next to the job, like our
+    # docker-compose.yml. The health checks make the job wait until each is ready.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: shopsphere
+          POSTGRES_PASSWORD: shopsphere_dev_password
+          POSTGRES_DB: auth_db
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U shopsphere"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      mongo:
+        image: mongo:8
+        env:
+          MONGO_INITDB_ROOT_USERNAME: shopsphere
+          MONGO_INITDB_ROOT_PASSWORD: shopsphere_dev_password
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      rabbitmq:
+        image: rabbitmq:4-management-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: shopsphere
+          RABBITMQ_DEFAULT_PASS: shopsphere_dev_password
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s --health-timeout 10s --health-retries 20
+
+    # Real env vars win over .env (see loadEnv). Service containers can't take a
+    # command line, so CI's Redis runs without a password.
+    env:
+      REDIS_URL: redis://localhost:6379
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      - run: cp .env.example .env
+
+      # Same databases our docker/postgres/init script creates locally.
+      - name: Create the other Postgres databases
+        env:
+          PGPASSWORD: shopsphere_dev_password
+        run: |
+          psql -h localhost -U shopsphere -d auth_db -c "CREATE DATABASE order_db;"
+          psql -h localhost -U shopsphere -d auth_db -c "CREATE DATABASE payment_db;"
+
+      - run: npm run test:integration

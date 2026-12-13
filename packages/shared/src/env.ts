@@ -12,6 +12,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { parseEnv } from "node:util";
 
 /**
  * Finds the nearest `.env` file by walking UP from `startDir` toward the disk root,
@@ -29,10 +30,15 @@ export function loadEnv(startDir: string = process.cwd()): string | undefined {
   while (true) {
     const candidate = path.join(dir, ".env");
     if (fs.existsSync(candidate)) {
-      // Built into Node.js 20.12+ - no `dotenv` package needed.
-      // It does NOT overwrite variables that are already set, so real
-      // platform env vars always win over the file. That's what we want.
-      process.loadEnvFile(candidate);
+      // util.parseEnv is built into Node.js - no `dotenv` package needed.
+      // We do NOT overwrite variables that are already set, so real platform
+      // env vars (and test overrides) always win over the file.
+      // (We copy values ourselves instead of using process.loadEnvFile because
+      // Jest gives each test file its own sandboxed process.env object.)
+      const parsed = parseEnv(fs.readFileSync(candidate, "utf8"));
+      for (const [key, value] of Object.entries(parsed)) {
+        if (process.env[key] === undefined) process.env[key] = value;
+      }
       return candidate;
     }
 

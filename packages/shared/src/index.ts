@@ -11,3 +11,5 @@ export * from "./serviceClient";
 export * from "./events";
 export * from "./eventBus";
 export * from "./outbox";
+export * from "./health";
+export * from "./testing";

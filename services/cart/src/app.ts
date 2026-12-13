@@ -3,7 +3,7 @@
  */
 
 import express from "express";
-import { createErrorHandler, notFoundHandler } from "@shopsphere/shared";
+import { createErrorHandler, notFoundHandler, registerHealthChecks } from "@shopsphere/shared";
 import { redis } from "./cartStore";
 import { logger } from "./logger";
 import { cartRouter } from "./routes";
@@ -13,19 +13,9 @@ export function createApp(): express.Express {
   app.disable("x-powered-by");
   app.use(express.json({ limit: "10kb" }));
 
-  app.get("/health", async (_req, res) => {
-    let redisStatus = "down";
-    try {
-      redisStatus = (await redis.ping()) === "PONG" ? "up" : "down";
-    } catch {
-      // stays "down"
-    }
-    // Carts LIVE in Redis, so without Redis this service can't work at all.
-    res.status(redisStatus === "up" ? 200 : 503).json({
-      service: "cart",
-      status: redisStatus === "up" ? "ok" : "down",
-      dependencies: { redis: redisStatus },
-    });
+  // Carts LIVE in Redis, so without Redis this service can't work at all.
+  registerHealthChecks(app, "cart", {
+    redis: { critical: true, check: () => redis.ping() },
   });
 
   app.use(cartRouter);

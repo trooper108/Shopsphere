@@ -1,29 +1,30 @@
 /**
  * NOTIFICATION SERVICE APP
  *   GET /   (public URL /api/notifications) -> the logged-in user's notifications
+ *
+ * `bus` is optional so tests can build the app without RabbitMQ.
  */
 
 import express from "express";
-import { createErrorHandler, notFoundHandler, requireUser } from "@shopsphere/shared";
+import {
+  createErrorHandler,
+  notFoundHandler,
+  registerHealthChecks,
+  requireUser,
+  type EventBus,
+} from "@shopsphere/shared";
 import { logger } from "./logger";
 import { listNotifications, redis } from "./store";
 
-export function createApp(): express.Express {
+export function createApp(options: { bus?: EventBus } = {}): express.Express {
   const app = express();
   app.disable("x-powered-by");
 
-  app.get("/health", async (_req, res) => {
-    let redisStatus = "down";
-    try {
-      redisStatus = (await redis.ping()) === "PONG" ? "up" : "down";
-    } catch {
-      // stays "down"
-    }
-    res.status(redisStatus === "up" ? 200 : 503).json({
-      service: "notification",
-      status: redisStatus === "up" ? "ok" : "down",
-      dependencies: { redis: redisStatus },
-    });
+  registerHealthChecks(app, "notification", {
+    // The inbox lives in Redis.
+    redis: { critical: true, check: () => redis.ping() },
+    // Without RabbitMQ no NEW notifications arrive, but reading the inbox works.
+    ...(options.bus && { rabbitmq: { critical: false, check: () => options.bus!.healthCheck() } }),
   });
 
   app.get("/", async (req, res) => {

@@ -180,6 +180,16 @@ export class EventBus {
     await channel.waitForConfirms();
   }
 
+  /** True while we hold a working channel to RabbitMQ. */
+  isConnected(): boolean {
+    return this.publishChannel !== null;
+  }
+
+  /** For health checks: rejects while disconnected. */
+  async healthCheck(): Promise<void> {
+    if (!this.isConnected()) throw new Error("RabbitMQ not connected");
+  }
+
   async close(): Promise<void> {
     await this.connection?.close().catch(() => undefined);
   }

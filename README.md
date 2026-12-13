@@ -147,12 +147,45 @@ Reliability and idempotency:
 - **Retries and dead-letter queues**: failing messages are retried 3 times, then moved to
   `<queue>.dlq` for inspection in the RabbitMQ UI (http://localhost:15672).
 
+## API documentation
+
+Interactive Swagger UI: http://localhost:4000/docs (raw OpenAPI 3 document at `/openapi.json`).
+Log in with `POST /auth/login`, click **Authorize**, paste the `accessToken`, then use
+"Try it out" on any endpoint.
+
+## Health checks
+
+Every service (and the gateway) exposes:
+
+| Endpoint        | Meaning                                                                          |
+| --------------- | -------------------------------------------------------------------------------- |
+| `/health/live`  | Process is alive. Never checks dependencies (used for restarts).                 |
+| `/health/ready` | Dependencies checked: `ok`, `degraded` (non-critical down, 200) or `down` (503). |
+| `/health`       | Alias of `/health/ready`.                                                        |
+
+## Testing
+
+| Command                    | What it runs                                                      |
+| -------------------------- | ----------------------------------------------------------------- |
+| `npm test`                 | All Jest tests                                                    |
+| `npm run test:unit`        | Unit tests: pure logic, no infrastructure needed (`test/unit`)    |
+| `npm run test:integration` | Integration tests against real Postgres, MongoDB, Redis, RabbitMQ |
+| `npm run test:coverage`    | Jest with a coverage report                                       |
+
+Integration tests need `npm run infra:up`. They create their own uniquely named test data
+and delete it afterwards. The MongoDB stock tests run with Node's built-in test runner
+(`npm run test:mongo`), because the MongoDB driver's handshake fails inside Jest's sandbox.
+
+**CI:** [GitHub Actions](.github/workflows/ci.yml) runs format check, lint, typecheck, build and
+unit tests, and in parallel the integration tests against service containers, on every push
+and pull request.
+
 ## Useful scripts
 
 | Command                           | What it does                             |
 | --------------------------------- | ---------------------------------------- |
 | `npm run build`                   | Compile every workspace with `tsc`       |
-| `npm run typecheck`               | Type-check without emitting files        |
+| `npm run typecheck`               | Type-check sources and tests             |
 | `npm run lint` / `lint:fix`       | Run ESLint (and auto-fix)                |
 | `npm run format` / `format:check` | Format with Prettier / verify formatting |
 | `npm run infra:up` / `infra:down` | Start / stop local infrastructure        |

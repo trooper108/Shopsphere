@@ -1,0 +1,16 @@
+{
+  // Type-checks every TEST file (workspace tsconfigs only include src/).
+  // Used by `npm run typecheck`. Jest itself only transpiles, for speed.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "types": ["node", "jest"]
+  },
+  "include": [
+    "packages/*/test/**/*.ts",
+    "services/*/test/**/*.ts",
+    // Type augmentations (e.g. req.user in the gateway) used by the sources under test.
+    "services/*/src/types/**/*.d.ts"
+  ]
+}

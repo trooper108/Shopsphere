@@ -1,9 +1,10 @@
 /**
- * AUTH SERVICE APP - builds the Express app (exported for tests in Phase 7).
+ * AUTH SERVICE APP - builds the Express app WITHOUT starting a server, so tests
+ * can call it directly with supertest.
  */
 
 import express from "express";
-import { createErrorHandler, notFoundHandler } from "@shopsphere/shared";
+import { createErrorHandler, notFoundHandler, registerHealthChecks } from "@shopsphere/shared";
 import { pool } from "./db/pool";
 import { logger } from "./logger";
 import { authRouter } from "./routes";
@@ -16,14 +17,9 @@ export function createApp(): express.Express {
   // exhaust our memory - auth requests are tiny.
   app.use(express.json({ limit: "10kb" }));
 
-  app.get("/health", async (_req, res) => {
-    try {
-      await pool.query("SELECT 1"); // can we actually reach Postgres?
-      res.json({ service: "auth", status: "ok", dependencies: { postgres: "up" } });
-    } catch {
-      // 503 tells load balancers "don't send traffic here right now".
-      res.status(503).json({ service: "auth", status: "down", dependencies: { postgres: "down" } });
-    }
+  // Users live in Postgres: no Postgres = can't log anyone in (critical).
+  registerHealthChecks(app, "auth", {
+    postgres: { critical: true, check: () => pool.query("SELECT 1") },
   });
 
   app.use(authRouter);

@@ -39,7 +39,13 @@ export default tseslint.config(
     },
   },
 
-  // 5. MUST be last: turns OFF every ESLint rule that is about formatting,
+  // 5. Test files: Jest provides describe/it/expect as globals.
+  {
+    files: ["**/test/**/*.ts"],
+    languageOptions: { globals: { ...globals.node, ...globals.jest } },
+  },
+
+  // 6. MUST be last: turns OFF every ESLint rule that is about formatting,
   //    because Prettier owns formatting. This stops the two tools from fighting.
   prettierConfig,
 );

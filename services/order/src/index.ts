@@ -3,12 +3,19 @@
  *   1. migrations   2. RabbitMQ (consume payment events)   3. outbox relay   4. HTTP
  */
 
-import { EventBus, startOutboxRelay, type EventOf } from "@shopsphere/shared";
+import {
+  EventBus,
+  installProcessHandlers,
+  startOutboxRelay,
+  type EventOf,
+} from "@shopsphere/shared";
 import { createApp } from "./app";
 import { config } from "./config";
 import { pool, runMigrations } from "./db";
 import { logger } from "./logger";
 import { handlePaymentSucceeded } from "./orderService";
+
+installProcessHandlers(logger);
 
 async function main(): Promise<void> {
   await runMigrations();
@@ -23,7 +30,7 @@ async function main(): Promise<void> {
   // Publishes events saved in the outbox table (order.created, order.status_changed).
   const relay = startOutboxRelay({ pool, bus, logger });
 
-  const server = createApp().listen(config.port, () => {
+  const server = createApp({ bus }).listen(config.port, () => {
     logger.info(`order service listening on http://localhost:${config.port}`);
   });
 

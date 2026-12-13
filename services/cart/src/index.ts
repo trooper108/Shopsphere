@@ -2,10 +2,13 @@
  * CART SERVICE ENTRY POINT
  */
 
+import { installProcessHandlers } from "@shopsphere/shared";
 import { createApp } from "./app";
 import { redis } from "./cartStore";
 import { config } from "./config";
 import { logger } from "./logger";
+
+installProcessHandlers(logger);
 
 const server = createApp().listen(config.port, () => {
   logger.info(`cart service listening on http://localhost:${config.port}`);

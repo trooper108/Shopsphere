@@ -2,10 +2,14 @@
  * GATEWAY ENTRY POINT - starts the HTTP server and shuts it down cleanly.
  */
 
+import { installProcessHandlers } from "@shopsphere/shared";
 import { createApp } from "./app";
 import { config } from "./config";
 import { logger } from "./logger";
 import { redis } from "./redis";
+
+// Crash loudly (and get restarted) on errors that escape every handler.
+installProcessHandlers(logger);
 
 const app = createApp();
 

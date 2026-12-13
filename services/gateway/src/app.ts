@@ -19,8 +19,11 @@
  * so tests in Phase 7 can create an app without opening a real port.
  */
 
-import express, { type NextFunction, type Request, type Response } from "express";
+import express from "express";
 import helmet from "helmet";
+import swaggerUi from "swagger-ui-express";
+import { createErrorHandler, notFoundHandler, registerHealthChecks } from "@shopsphere/shared";
+import { openApiSpec } from "./docs/openapi";
 import { config } from "./config";
 import { logger } from "./logger";
 import { redis } from "./redis";
@@ -49,23 +52,25 @@ export function createApp(): express.Express {
   // If we parsed the body first, the stream would be consumed and the service
   // would receive an EMPTY body - a classic gateway bug.
 
-  // Health check: is the gateway up, and can it reach Redis?
-  app.get("/health", async (_req, res) => {
-    let redisStatus: "up" | "down" = "down";
-    try {
-      redisStatus = (await redis.ping()) === "PONG" ? "up" : "down";
-    } catch {
-      // keep "down"
-    }
-    // The gateway still works without Redis (rate limiting fails open),
-    // so we report "degraded" instead of failing the health check.
-    res.json({
-      service: "gateway",
-      status: redisStatus === "up" ? "ok" : "degraded",
-      dependencies: { redis: redisStatus },
-      uptimeSeconds: Math.round(process.uptime()),
-    });
+  // Health checks (/health, /health/live, /health/ready). The gateway still works
+  // without Redis (rate limiting fails open), so Redis is NOT critical: "degraded".
+  registerHealthChecks(app, "gateway", {
+    redis: { critical: false, check: () => redis.ping() },
   });
+
+  // API documentation: interactive Swagger UI + the raw OpenAPI document.
+  // Public on purpose (it's a demo project); real companies often restrict it.
+  app.get("/openapi.json", (_req, res) => {
+    res.json(openApiSpec);
+  });
+  app.use(
+    "/docs",
+    swaggerUi.serve,
+    swaggerUi.setup(openApiSpec, {
+      customSiteTitle: "ShopSphere API docs",
+      swaggerOptions: { persistAuthorization: true },
+    }),
+  );
 
   app.use(authenticate);
   app.use(
@@ -78,22 +83,9 @@ export function createApp(): express.Express {
 
   app.use("/api", buildApiRouter());
 
-  // 404 - no route matched.
-  app.use((req, res) => {
-    res.status(404).json({
-      error: { code: "NOT_FOUND", message: `Route ${req.method} ${req.path} not found` },
-    });
-  });
-
-  // Error handler - Express recognises it by its FOUR parameters.
-  // In Express 5, errors thrown in async handlers also land here automatically.
-  app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
-    logger.error({ err, requestId: req.id }, "unhandled error");
-    // Never send stack traces to clients: they reveal file paths and library versions.
-    res.status(500).json({
-      error: { code: "INTERNAL_ERROR", message: "Something went wrong", requestId: req.id },
-    });
-  });
+  // 404 + the SAME centralized error handler every service uses.
+  app.use(notFoundHandler);
+  app.use(createErrorHandler(logger));
 
   return app;
 }

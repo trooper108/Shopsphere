@@ -2,7 +2,8 @@
  * SHARED HTTP HELPERS for every Express-based service:
  *   - parseOrThrow / validateBody : zod validation -> 400 with field details
  *   - getForwardedUser / requireUser / requireAdmin : read identity set by the gateway
- *   - notFoundHandler / createErrorHandler : consistent 404 and error JSON
+ *   - notFoundHandler / createErrorHandler : CENTRALIZED error handling
+ *   - installProcessHandlers : last-resort handling of crashes outside requests
  *
  * Only TYPES are imported from express/zod here, so this package doesn't bundle
  * its own copy of them - each service brings its own.
@@ -79,13 +80,49 @@ export const notFoundHandler: RequestHandler = (req, res) => {
   });
 };
 
+/** Errors thrown by express.json() (body-parser) carry a `type` and a `status`. */
+const BODY_PARSER_ERRORS: Record<string, { status: number; code: string; message: string }> = {
+  "entity.parse.failed": {
+    status: 400,
+    code: "INVALID_JSON",
+    message: "Request body is not valid JSON",
+  },
+  "entity.too.large": {
+    status: 413,
+    code: "PAYLOAD_TOO_LARGE",
+    message: "Request body is too large",
+  },
+  "encoding.unsupported": {
+    status: 415,
+    code: "UNSUPPORTED_ENCODING",
+    message: "Unsupported content encoding",
+  },
+};
+
 /**
- * CENTRAL ERROR HANDLER. Express recognises it by its FOUR parameters, and
- * Express 5 sends errors from async handlers here automatically.
+ * CENTRALIZED ERROR HANDLER - the ONE place where errors become HTTP responses.
+ *
+ * Why centralize? Every route can simply `throw`. This handler guarantees:
+ *   - the same JSON shape for every error:  { error: { code, message, ... } }
+ *   - correct status codes,
+ *   - internal details (stack traces, SQL, file paths) NEVER reach the client,
+ *   - every unexpected error is logged once, with the request id for tracing.
+ *
+ * Express recognises an error handler by its FOUR parameters, and Express 5
+ * forwards errors from async route handlers here automatically.
  */
 export function createErrorHandler(logger: Logger): ErrorRequestHandler {
   return (err, req, res, _next) => {
-    // 1. Expected errors we threw on purpose: send status/code/message as-is.
+    const requestId = req.get(REQUEST_ID_HEADER);
+
+    // The response already started streaming - we can't send a new one.
+    if (res.headersSent) {
+      logger.error({ err, requestId }, "error after response started");
+      res.end();
+      return;
+    }
+
+    // 1. Expected errors we threw on purpose (validation, 404, 409...).
     if (err instanceof AppError) {
       res.status(err.statusCode).json({
         error: { code: err.code, message: err.message, details: err.details },
@@ -93,20 +130,36 @@ export function createErrorHandler(logger: Logger): ErrorRequestHandler {
       return;
     }
 
-    // 2. Malformed JSON body (thrown by express.json()).
-    if ((err as { type?: string }).type === "entity.parse.failed") {
-      res.status(400).json({
-        error: { code: "INVALID_JSON", message: "Request body is not valid JSON" },
+    // 2. Malformed / oversized request bodies.
+    const bodyError = BODY_PARSER_ERRORS[(err as { type?: string }).type ?? ""];
+    if (bodyError) {
+      res.status(bodyError.status).json({
+        error: { code: bodyError.code, message: bodyError.message },
       });
       return;
     }
 
-    // 3. Anything else is a bug or an outage: log everything, reveal nothing
-    //    internal to the client (stack traces/queries help attackers).
-    const requestId = req.get(REQUEST_ID_HEADER);
-    logger.error({ err, requestId }, "unhandled error");
+    // 3. Anything else is a BUG or an outage: log everything, reveal nothing.
+    logger.error({ err, requestId, method: req.method, path: req.path }, "unhandled error");
     res.status(500).json({
       error: { code: "INTERNAL_ERROR", message: "Something went wrong", requestId },
     });
   };
+}
+
+/**
+ * LAST LINE OF DEFENSE for errors OUTSIDE any request (a timer callback, an
+ * event handler, a forgotten await). After an uncaught exception the process is
+ * in an unknown state, so the safe move is: log it loudly, then exit and let
+ * Docker/Render restart a clean process ("crash-only" design).
+ */
+export function installProcessHandlers(logger: Logger): void {
+  process.on("unhandledRejection", (reason) => {
+    logger.fatal({ err: reason }, "unhandled promise rejection - exiting");
+    process.exit(1);
+  });
+  process.on("uncaughtException", (err) => {
+    logger.fatal({ err }, "uncaught exception - exiting");
+    process.exit(1);
+  });
 }

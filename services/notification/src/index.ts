@@ -2,12 +2,14 @@
  * NOTIFICATION SERVICE ENTRY POINT
  */
 
-import { EventBus } from "@shopsphere/shared";
+import { EventBus, installProcessHandlers } from "@shopsphere/shared";
 import { createApp } from "./app";
 import { config } from "./config";
 import { handleEvent } from "./handlers";
 import { logger } from "./logger";
 import { redis } from "./store";
+
+installProcessHandlers(logger);
 
 async function main(): Promise<void> {
   const bus = new EventBus(config.rabbitmqUrl, logger);
@@ -15,7 +17,7 @@ async function main(): Promise<void> {
   bus.subscribe("notification.events", ["order.*", "payment.*"], handleEvent);
   await bus.start();
 
-  const server = createApp().listen(config.port, () => {
+  const server = createApp({ bus }).listen(config.port, () => {
     logger.info(`notification service listening on http://localhost:${config.port}`);
   });
 

@@ -1,27 +1,30 @@
 /**
  * ORDER SERVICE APP
+ *
+ * `bus` is optional so tests can build the app without RabbitMQ.
  */
 
 import express from "express";
-import { createErrorHandler, notFoundHandler } from "@shopsphere/shared";
+import {
+  createErrorHandler,
+  notFoundHandler,
+  registerHealthChecks,
+  type EventBus,
+} from "@shopsphere/shared";
 import { pool } from "./db";
 import { logger } from "./logger";
 import { orderRouter } from "./routes";
 
-export function createApp(): express.Express {
+export function createApp(options: { bus?: EventBus } = {}): express.Express {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "10kb" }));
 
-  app.get("/health", async (_req, res) => {
-    try {
-      await pool.query("SELECT 1");
-      res.json({ service: "order", status: "ok", dependencies: { postgres: "up" } });
-    } catch {
-      res
-        .status(503)
-        .json({ service: "order", status: "down", dependencies: { postgres: "down" } });
-    }
+  registerHealthChecks(app, "order", {
+    postgres: { critical: true, check: () => pool.query("SELECT 1") },
+    // NOT critical: while RabbitMQ is down, events wait in the outbox and
+    // checkout keeps working. We report "degraded" instead of "down".
+    ...(options.bus && { rabbitmq: { critical: false, check: () => options.bus!.healthCheck() } }),
   });
 
   app.use(orderRouter);

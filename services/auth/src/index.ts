@@ -3,11 +3,14 @@
  * 1. Run pending database migrations.  2. Start HTTP server.  3. Shut down gracefully.
  */
 
+import { installProcessHandlers } from "@shopsphere/shared";
 import { createApp } from "./app";
 import { config } from "./config";
 import { runMigrations } from "./db/migrate";
 import { pool } from "./db/pool";
 import { logger } from "./logger";
+
+installProcessHandlers(logger);
 
 async function main(): Promise<void> {
   await runMigrations();
