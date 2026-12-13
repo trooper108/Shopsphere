@@ -1,40 +1,32 @@
 /**
- * API GATEWAY - Phase 1 skeleton.
- *
- * Right now this is a tiny "hello world" server whose only job is to PROVE our
- * monorepo plumbing works:
- *   - TypeScript compiles,
- *   - the service can import code from another workspace (@shopsphere/shared),
- *   - env vars are loaded from the root .env file.
- *
- * In Phase 2 this grows into the real gateway (routing, rate limiting, JWT, CORS, logging).
+ * GATEWAY ENTRY POINT - starts the HTTP server and shuts it down cleanly.
  */
 
-import express from "express";
-import { loadEnv, numberEnv, optionalEnv } from "@shopsphere/shared";
+import { createApp } from "./app";
+import { config } from "./config";
+import { logger } from "./logger";
+import { redis } from "./redis";
 
-// 1. Load .env BEFORE reading any setting.
-loadEnv();
+const app = createApp();
 
-// 2. Read settings from the environment (with safe defaults for local dev).
-const PORT = numberEnv("GATEWAY_PORT", 4000);
-const NODE_ENV = optionalEnv("NODE_ENV", "development");
-
-// 3. Create the Express app. Express = a minimal web framework: you register
-//    "routes" (METHOD + URL path -> handler function) and it calls your handler.
-const app = express();
-
-// Parse JSON request bodies into req.body.
-app.use(express.json());
-
-// A health check: a cheap endpoint that answers "I'm alive".
-// Docker, load balancers and Render will call this to know if the service is up.
-// The "_req" underscore tells ESLint "I know I'm not using this parameter".
-app.get("/health", (_req, res) => {
-  res.json({ service: "gateway", status: "ok", env: NODE_ENV });
+const server = app.listen(config.port, () => {
+  logger.info(`gateway listening on http://localhost:${config.port} (${config.env})`);
 });
 
-// 4. Start listening for HTTP requests.
-app.listen(PORT, () => {
-  console.log(`[gateway] listening on http://localhost:${PORT} (${NODE_ENV})`);
-});
+/**
+ * GRACEFUL SHUTDOWN
+ * When Docker/Render stops a container it sends SIGTERM and waits a few seconds.
+ * We stop accepting NEW connections, let in-flight requests finish, close Redis,
+ * then exit. Without this, users would see dropped requests on every deploy.
+ */
+function shutdown(signal: string): void {
+  logger.info(`${signal} received, shutting down`);
+  server.close(() => {
+    redis.quit().finally(() => process.exit(0));
+  });
+  // Safety net: force exit if something hangs.
+  setTimeout(() => process.exit(1), 10_000).unref();
+}
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT")); // Ctrl+C

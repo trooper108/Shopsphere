@@ -33,6 +33,29 @@ npm run infra:up              # start Postgres, MongoDB, Redis, RabbitMQ
 npm run dev:gateway           # http://localhost:4000/health
 ```
 
+## API gateway routes
+
+All client traffic goes through the gateway on `:4000`.
+
+| Public path       | Service | Access                                     |
+| ----------------- | ------- | ------------------------------------------ |
+| `/api/auth/*`     | auth    | public (login/register: 10 req/min per IP) |
+| `/api/products/*` | product | public reads; writes require `admin` role  |
+| `/api/cart/*`     | cart    | logged-in users                            |
+| `/api/orders/*`   | order   | logged-in users                            |
+| `/api/payments/*` | payment | logged-in users                            |
+| `/health`         | gateway | public (reports Redis status)              |
+
+Gateway features: Redis-backed rate limiting (100 req/min per user or IP), JWT verification
+(HS256, pinned algorithm), CORS allowlist, Helmet security headers, structured request
+logging with `x-request-id` tracing, and JSON errors for unreachable services (503/504).
+
+Get a dev token for testing before the auth service exists:
+
+```powershell
+npm run token -w @shopsphere/gateway -- admin
+```
+
 ## Useful scripts
 
 | Command                           | What it does                             |
