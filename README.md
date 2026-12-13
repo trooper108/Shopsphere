@@ -30,8 +30,13 @@ shopsphere/
 Copy-Item .env.example .env   # create your local env file
 npm install                   # installs all workspaces + builds @shopsphere/shared
 npm run infra:up              # start Postgres, MongoDB, Redis, RabbitMQ
-npm run dev:gateway           # http://localhost:4000/health
+npm run seed                  # create admin + demo accounts (runs DB migrations)
+npm run dev:auth              # auth service on :4001
+npm run dev:gateway           # gateway on :4000 -> http://localhost:4000/health
 ```
+
+Seeded local accounts: `admin@shopsphere.dev` / `Admin@12345` (admin) and
+`demo@shopsphere.dev` / `Demo@12345` (user).
 
 ## API gateway routes
 
@@ -55,6 +60,20 @@ Get a dev token for testing before the auth service exists:
 ```powershell
 npm run token -w @shopsphere/gateway -- admin
 ```
+
+## Auth service
+
+| Endpoint                  | Body                        | Result                                    |
+| ------------------------- | --------------------------- | ----------------------------------------- |
+| `POST /api/auth/register` | `{ email, password, name }` | `201 { user, accessToken, refreshToken }` |
+| `POST /api/auth/login`    | `{ email, password }`       | `200 { user, accessToken, refreshToken }` |
+| `POST /api/auth/refresh`  | `{ refreshToken }`          | `200` new token pair (old one is revoked) |
+| `POST /api/auth/logout`   | `{ refreshToken }`          | `204`                                     |
+| `GET /api/auth/me`        | Bearer access token         | `200 { user }`                            |
+
+Security: bcrypt (cost 12) password hashing, 15-min HS256 access tokens, opaque refresh
+tokens stored as SHA-256 hashes with rotation and reuse detection, zod validation with
+strict schemas, parameterized SQL, timing-safe login, and roles enforced by a DB `CHECK`.
 
 ## Useful scripts
 
