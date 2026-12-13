@@ -3,8 +3,9 @@
  */
 
 import express from "express";
+import { createErrorHandler, notFoundHandler } from "@shopsphere/shared";
 import { pool } from "./db/pool";
-import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
+import { logger } from "./logger";
 import { authRouter } from "./routes";
 
 export function createApp(): express.Express {
@@ -28,6 +29,6 @@ export function createApp(): express.Express {
   app.use(authRouter);
 
   app.use(notFoundHandler);
-  app.use(errorHandler); // must be LAST
+  app.use(createErrorHandler(logger)); // must be LAST
   return app;
 }

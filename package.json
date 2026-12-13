@@ -24,7 +24,8 @@
     "infra:down": "docker compose down",
     "infra:logs": "docker compose logs -f",
     "dev:auth": "npm run dev -w @shopsphere/auth",
-    "seed": "npm run seed -w @shopsphere/auth"
+    "seed": "npm run seed -w @shopsphere/auth && npm run seed -w @shopsphere/product",
+    "dev:product": "npm run dev -w @shopsphere/product"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

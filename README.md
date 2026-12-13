@@ -30,8 +30,9 @@ shopsphere/
 Copy-Item .env.example .env   # create your local env file
 npm install                   # installs all workspaces + builds @shopsphere/shared
 npm run infra:up              # start Postgres, MongoDB, Redis, RabbitMQ
-npm run seed                  # create admin + demo accounts (runs DB migrations)
+npm run seed                  # admin + demo accounts, sample products
 npm run dev:auth              # auth service on :4001
+npm run dev:product           # product service on :4002
 npm run dev:gateway           # gateway on :4000 -> http://localhost:4000/health
 ```
 
@@ -74,6 +75,21 @@ npm run token -w @shopsphere/gateway -- admin
 Security: bcrypt (cost 12) password hashing, 15-min HS256 access tokens, opaque refresh
 tokens stored as SHA-256 hashes with rotation and reuse detection, zod validation with
 strict schemas, parameterized SQL, timing-safe login, and roles enforced by a DB `CHECK`.
+
+## Product service
+
+| Endpoint                       | Access | Notes                                                             |
+| ------------------------------ | ------ | ----------------------------------------------------------------- |
+| `GET /api/products`            | public | `?q=&category=&minPriceCents=&maxPriceCents=&sort=&page=&limit=`  |
+| `GET /api/products/categories` | public | distinct categories                                               |
+| `GET /api/products/:id`        | public |                                                                   |
+| `POST /api/products`           | admin  | `{ name, priceCents, category, description?, imageUrl?, stock? }` |
+| `PATCH /api/products/:id`      | admin  | any subset of fields, plus `isActive`                             |
+| `DELETE /api/products/:id`     | admin  | soft delete (`isActive=false`) to keep order history intact       |
+
+MongoDB with text and compound indexes, prices stored as integer cents, Redis cache-aside
+caching (versioned list keys, `X-Cache: HIT/MISS` header), and admin checks at both the
+gateway and the service (defense in depth). Seed sample data with `npm run seed`.
 
 ## Useful scripts
 

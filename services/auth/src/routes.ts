@@ -11,8 +11,7 @@
  */
 
 import { Router } from "express";
-import { validateBody } from "./middleware/validate";
-import { requireCurrentUser } from "./middleware/currentUser";
+import { requireUser, validateBody } from "@shopsphere/shared";
 import { loginSchema, refreshSchema, registerSchema } from "./schemas";
 import * as authService from "./services/authService";
 
@@ -37,6 +36,6 @@ authRouter.post("/logout", validateBody(refreshSchema), async (req, res) => {
 });
 
 authRouter.get("/me", async (req, res) => {
-  const { id } = requireCurrentUser(req);
+  const { id } = requireUser(req);
   res.json({ user: await authService.getProfile(id) });
 });
