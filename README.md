@@ -147,6 +147,26 @@ Reliability and idempotency:
 - **Retries and dead-letter queues**: failing messages are retried 3 times, then moved to
   `<queue>.dlq` for inspection in the RabbitMQ UI (http://localhost:15672).
 
+## Web app (frontend)
+
+React 19 + Vite + Tailwind CSS v4, with TanStack Query for server data and React Router.
+
+```bash
+npm run dev:frontend          # http://localhost:5173 (needs the gateway on :4000)
+```
+
+Pages: product list (search, category, sort, pagination), cart, checkout, order page with
+simulated payment and cancellation, order history, notifications, and an admin page (add
+products, move orders through their status flow). Log in with the demo account button.
+
+- In development the Vite server proxies `/api` to the gateway, so no CORS is involved.
+  Set `API_PROXY_TARGET` to use a gateway on another port.
+- Access tokens are kept in memory only. Refresh tokens are stored in `localStorage` and
+  rotated. Refreshes are shared between requests and coordinated between tabs with the Web
+  Locks API, so rotation never triggers reuse detection.
+- Each payment attempt sends its own `Idempotency-Key`, so double clicks and retries can't
+  charge twice.
+
 ## API documentation
 
 Interactive Swagger UI: http://localhost:4000/docs (raw OpenAPI 3 document at `/openapi.json`).

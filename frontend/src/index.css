@@ -1,0 +1,42 @@
+/*
+ * TAILWIND CSS: instead of writing CSS files, we style with small utility classes
+ * directly in the JSX, e.g. className="rounded-lg bg-white p-4 shadow".
+ * Tailwind scans our files and generates ONLY the classes we actually use.
+ */
+@import "tailwindcss";
+
+/* Our brand colour, usable as bg-brand-600, text-brand-700, ... */
+@theme {
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+}
+
+/*
+ * A few reusable classes, so buttons and inputs look the same everywhere.
+ * In Tailwind v4, custom classes declared with @utility can be combined with
+ * built-in ones and even @apply-ed inside each other (btn-primary uses btn).
+ */
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-brand-600 text-white hover:bg-brand-700;
+}
+@utility btn-secondary {
+  @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50;
+}
+@utility btn-danger {
+  @apply btn border border-red-200 bg-white text-red-600 hover:bg-red-50;
+}
+@utility input {
+  @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+}
+@utility label {
+  @apply mb-1 block text-sm font-medium text-slate-700;
+}
+@utility card {
+  @apply rounded-xl border border-slate-200 bg-white shadow-sm;
+}

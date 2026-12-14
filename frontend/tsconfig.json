@@ -1,0 +1,27 @@
+{
+  // The frontend runs in the BROWSER, not Node, so it doesn't extend
+  // tsconfig.base.json: different libraries (DOM), JSX, and Vite does the bundling.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    // "bundler": resolve imports the way Vite does.
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "types": ["vite/client"],
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+
+    // Type-check only: Vite produces the JavaScript.
+    "noEmit": true
+  },
+  "include": ["src", "vite.config.ts"]
+}
