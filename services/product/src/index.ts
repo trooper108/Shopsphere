@@ -4,7 +4,12 @@
  */
 
 import mongoose from "mongoose";
-import { EventBus, installProcessHandlers, type EventOf } from "@shopsphere/shared";
+import {
+  EventBus,
+  installProcessHandlers,
+  internalBindHost,
+  type EventOf,
+} from "@shopsphere/shared";
 import { createApp } from "./app";
 import { redis } from "./cache";
 import { config } from "./config";
@@ -27,7 +32,7 @@ async function main(): Promise<void> {
   );
   await bus.start();
 
-  const server = createApp({ bus }).listen(config.port, () => {
+  const server = createApp({ bus }).listen({ port: config.port, host: internalBindHost() }, () => {
     logger.info(`product service listening on http://localhost:${config.port}`);
   });
 

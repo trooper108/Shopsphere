@@ -24,7 +24,8 @@ const queryClient = new QueryClient({
       // Retry network hiccups and 5xx, but never 4xx: a 404 or 403 won't fix itself.
       retry: (failureCount, error) =>
         !(error instanceof ApiError && error.status >= 400 && error.status < 500) &&
-        failureCount < 2,
+        failureCount < 3, // ~1 s, 2 s, 4 s apart: covers the few seconds while a waking
+      // server's gateway is up but the services behind it are still starting.
     },
   },
 });

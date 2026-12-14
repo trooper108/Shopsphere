@@ -25,20 +25,22 @@ import { parseEnv } from "node:util";
  * injects real env vars - so "not found" is perfectly fine, not an error.
  */
 export function loadEnv(startDir: string = process.cwd()): string | undefined {
+  // ENV_FILE picks a specific file instead, e.g. ENV_FILE=.env.production to run the
+  // seed scripts from your laptop against the cloud databases (Phase 9).
+  const explicitFile = process.env.ENV_FILE?.trim();
+  if (explicitFile) {
+    const file = path.resolve(explicitFile);
+    if (!fs.existsSync(file)) throw new Error(`ENV_FILE not found: ${file}`);
+    applyEnvFile(file);
+    return file;
+  }
+
   let dir = path.resolve(startDir);
 
   while (true) {
     const candidate = path.join(dir, ".env");
     if (fs.existsSync(candidate)) {
-      // util.parseEnv is built into Node.js - no `dotenv` package needed.
-      // We do NOT overwrite variables that are already set, so real platform
-      // env vars (and test overrides) always win over the file.
-      // (We copy values ourselves instead of using process.loadEnvFile because
-      // Jest gives each test file its own sandboxed process.env object.)
-      const parsed = parseEnv(fs.readFileSync(candidate, "utf8"));
-      for (const [key, value] of Object.entries(parsed)) {
-        if (process.env[key] === undefined) process.env[key] = value;
-      }
+      applyEnvFile(candidate);
       return candidate;
     }
 
@@ -46,6 +48,43 @@ export function loadEnv(startDir: string = process.cwd()): string | undefined {
     if (parent === dir) return undefined; // reached the root (e.g. "D:\"), stop.
     dir = parent;
   }
+}
+
+function applyEnvFile(file: string): void {
+  // util.parseEnv is built into Node.js - no `dotenv` package needed.
+  // We do NOT overwrite variables that are already set, so real platform
+  // env vars (and test overrides) always win over the file.
+  // (We copy values ourselves instead of using process.loadEnvFile because
+  // Jest gives each test file its own sandboxed process.env object.)
+  // Strip a UTF-8 "byte order mark": Windows PowerShell 5.1 writes one with
+  // `Set-Content -Encoding utf8`, and it would silently turn the first key into
+  // an invisible BOM character followed by NODE_ENV - so NODE_ENV would never be set.
+  const parsed = parseEnv(stripBom(fs.readFileSync(file, "utf8")));
+  for (const [key, value] of Object.entries(parsed)) {
+    if (process.env[key] === undefined) process.env[key] = value;
+  }
+}
+
+/** Removes a leading UTF-8 byte order mark (U+FEFF), if there is one. */
+export function stripBom(text: string): string {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
+
+/**
+ * Which network interface the INTERNAL services (everything except the gateway)
+ * listen on.
+ *
+ *   unset       -> all interfaces (local development, as before)
+ *   127.0.0.1   -> only reachable from inside the same machine/container
+ *
+ * SECURITY: internal services trust the x-user-* headers the gateway adds. If they
+ * were reachable from the internet, anyone could send "x-user-role: admin". In the
+ * single-container deployment (Phase 9) we bind them to 127.0.0.1, so the gateway
+ * is the ONLY door in.
+ */
+export function internalBindHost(): string | undefined {
+  const value = process.env.INTERNAL_BIND_HOST?.trim();
+  return value ? value : undefined;
 }
 
 /**

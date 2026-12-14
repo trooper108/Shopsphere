@@ -3,7 +3,12 @@
  *   1. migrations   2. RabbitMQ (publish only)   3. outbox relay   4. HTTP
  */
 
-import { EventBus, installProcessHandlers, startOutboxRelay } from "@shopsphere/shared";
+import {
+  EventBus,
+  installProcessHandlers,
+  internalBindHost,
+  startOutboxRelay,
+} from "@shopsphere/shared";
 import { createApp } from "./app";
 import { config } from "./config";
 import { pool, runMigrations } from "./db";
@@ -18,7 +23,7 @@ async function main(): Promise<void> {
   await bus.start();
   const relay = startOutboxRelay({ pool, bus, logger });
 
-  const server = createApp({ bus }).listen(config.port, () => {
+  const server = createApp({ bus }).listen({ port: config.port, host: internalBindHost() }, () => {
     logger.info(`payment service listening on http://localhost:${config.port}`);
   });
 

@@ -191,6 +191,7 @@ function PaymentPanel({ order, onDone }: { order: Order; onDone: () => void }) {
 }
 
 function CancelPanel({ order, onDone }: { order: Order; onDone: () => void }) {
+  const { user } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const cancel = useMutation({
     mutationFn: () => orderApi.cancel(order.id, "Cancelled by customer"),
@@ -198,7 +199,12 @@ function CancelPanel({ order, onDone }: { order: Order; onDone: () => void }) {
     onError: (err) => setError(errorMessage(err)),
   });
 
-  if (order.status !== "pending" && order.status !== "paid") return null;
+  // Mirror the backend rule so we never show a button that can only fail:
+  // customers may cancel PENDING orders; staff may also cancel PAID ones (refund).
+  // (The server still enforces this - hiding a button is UX, not security.)
+  const isAdmin = user?.role === "admin";
+  const cancellable = order.status === "pending" || (isAdmin && order.status === "paid");
+  if (!cancellable) return null;
   return (
     <div className="card p-5">
       <button

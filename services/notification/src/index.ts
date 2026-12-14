@@ -2,7 +2,7 @@
  * NOTIFICATION SERVICE ENTRY POINT
  */
 
-import { EventBus, installProcessHandlers } from "@shopsphere/shared";
+import { EventBus, installProcessHandlers, internalBindHost } from "@shopsphere/shared";
 import { createApp } from "./app";
 import { config } from "./config";
 import { handleEvent } from "./handlers";
@@ -17,7 +17,7 @@ async function main(): Promise<void> {
   bus.subscribe("notification.events", ["order.*", "payment.*"], handleEvent);
   await bus.start();
 
-  const server = createApp({ bus }).listen(config.port, () => {
+  const server = createApp({ bus }).listen({ port: config.port, host: internalBindHost() }, () => {
     logger.info(`notification service listening on http://localhost:${config.port}`);
   });
 

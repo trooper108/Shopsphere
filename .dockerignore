@@ -1,0 +1,17 @@
+# Files Docker must NOT send into the build. Smaller, faster builds - and, most
+# importantly, our secret .env files never end up inside an image.
+node_modules
+**/node_modules
+**/dist
+**/coverage
+.env
+.env.*
+!.env.example
+.git
+.github
+# The frontend is deployed to Vercel; only its package.json is needed (npm workspaces).
+frontend/*
+!frontend/package.json
+docs
+**/*.log
+**/test

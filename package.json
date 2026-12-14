@@ -36,7 +36,8 @@
     "test:integration": "jest --testPathPatterns=test.integration --runInBand && npm run test:mongo",
     "test:coverage": "jest --coverage",
     "test:mongo": "tsx --require ./jest.setup.js --test services/product/test/integration/stock.node-test.ts",
-    "dev:frontend": "npm run dev -w @shopsphere/frontend"
+    "dev:frontend": "npm run dev -w @shopsphere/frontend",
+    "seed:prod": "node scripts/seed-prod.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

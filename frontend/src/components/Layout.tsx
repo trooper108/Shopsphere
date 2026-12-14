@@ -8,6 +8,7 @@ import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { cartApi } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import { NotificationBell } from "./NotificationBell";
+import { ServerWakeBanner } from "./ServerWakeBanner";
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-md px-3 py-2 text-sm font-medium ${
@@ -24,14 +25,20 @@ export function Layout() {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <ServerWakeBanner />
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3">
-          <Link to="/" className="mr-4 flex items-center gap-2 text-lg font-bold text-slate-900">
+        {/* On phones the nav links wrap onto a second row (order-last + w-full);
+            from the "sm" breakpoint up everything sits on one line. */}
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-3">
+          <Link
+            to="/"
+            className="mr-auto flex items-center gap-2 text-lg font-bold text-slate-900 sm:mr-4"
+          >
             <span className="h-7 w-7 rounded-full bg-brand-600" aria-hidden="true" />
             ShopSphere
           </Link>
 
-          <nav className="flex flex-1 items-center gap-1">
+          <nav className="order-last flex w-full items-center gap-1 overflow-x-auto sm:order-none sm:w-auto sm:flex-1">
             <NavLink to="/" end className={navClass}>
               Products
             </NavLink>

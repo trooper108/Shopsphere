@@ -6,6 +6,7 @@
 import {
   EventBus,
   installProcessHandlers,
+  internalBindHost,
   startOutboxRelay,
   type EventOf,
 } from "@shopsphere/shared";
@@ -30,7 +31,7 @@ async function main(): Promise<void> {
   // Publishes events saved in the outbox table (order.created, order.status_changed).
   const relay = startOutboxRelay({ pool, bus, logger });
 
-  const server = createApp({ bus }).listen(config.port, () => {
+  const server = createApp({ bus }).listen({ port: config.port, host: internalBindHost() }, () => {
     logger.info(`order service listening on http://localhost:${config.port}`);
   });
 

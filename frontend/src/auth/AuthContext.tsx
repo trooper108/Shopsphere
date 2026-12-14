@@ -44,9 +44,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        if (tokenStore.getRefreshToken() && (await refreshSession())) {
-          const { user: me } = await authApi.me();
-          if (!cancelled) setUser(me);
+        // A free-tier server that's waking up can refuse connections or answer 5xx
+        // for a while. refreshSession() only deletes the token when the server
+        // REJECTS it (400/401), so as long as the token is still there, the failure
+        // was temporary: keep trying for about a minute before giving up.
+        for (let attempt = 0; attempt < 20 && !cancelled; attempt++) {
+          if (!tokenStore.getRefreshToken()) break; // no session, or it was rejected
+          if (await refreshSession()) {
+            const { user: me } = await authApi.me();
+            if (!cancelled) setUser(me);
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 3_000));
         }
       } catch {
         // Couldn't restore - just start logged out.

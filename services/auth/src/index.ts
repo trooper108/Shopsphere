@@ -3,7 +3,7 @@
  * 1. Run pending database migrations.  2. Start HTTP server.  3. Shut down gracefully.
  */
 
-import { installProcessHandlers } from "@shopsphere/shared";
+import { installProcessHandlers, internalBindHost } from "@shopsphere/shared";
 import { createApp } from "./app";
 import { config } from "./config";
 import { runMigrations } from "./db/migrate";
@@ -15,7 +15,7 @@ installProcessHandlers(logger);
 async function main(): Promise<void> {
   await runMigrations();
 
-  const server = createApp().listen(config.port, () => {
+  const server = createApp().listen({ port: config.port, host: internalBindHost() }, () => {
     logger.info(`auth service listening on http://localhost:${config.port}`);
   });
 

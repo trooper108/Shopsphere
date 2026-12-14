@@ -1,0 +1,73 @@
+# =====================================================================
+# Render Blueprint - "infrastructure as code" for the ShopSphere backend.
+# ---------------------------------------------------------------------
+# Instead of clicking through settings, Render reads this file from the repo
+# (Dashboard -> New -> Blueprint) and creates the service exactly as described.
+# The config is reviewed in Git like any other code.
+#
+# One web service = all 7 microservices in one container (see deploy/start.cjs
+# for why). The databases live on other free providers: Neon (Postgres),
+# MongoDB Atlas, Upstash (Redis) and CloudAMQP (RabbitMQ).
+# =====================================================================
+
+services:
+  - type: web
+    name: shopsphere-api
+    runtime: docker
+    plan: free
+    region: singapore # closest Render region to India; keep the databases nearby too
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # Render calls this; if it stops answering, the instance is restarted.
+    healthCheckPath: /health/live
+    # Only rebuild when backend files change (frontend changes deploy on Vercel).
+    buildFilter:
+      paths:
+        - Dockerfile
+        - .dockerignore
+        - deploy/**
+        - packages/**
+        - services/**
+        - package.json
+        - package-lock.json
+        - tsconfig.base.json
+    envVars:
+      # ---- plain settings (safe to keep in Git) ----
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      # Render's load balancer sits in front of us: trust ONE proxy hop so rate
+      # limiting sees the visitor's real IP (from X-Forwarded-For).
+      - key: TRUST_PROXY
+        value: "1"
+      # Neon requires TLS.
+      - key: DATABASE_SSL
+        value: "true"
+      # Free instances have a small CPU share; cost 10 keeps login fast (~4x cheaper
+      # than 12) while still being far too slow for practical offline cracking.
+      - key: BCRYPT_ROUNDS
+        value: "10"
+
+      # ---- secrets Render generates for us (random, never in Git) ----
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: INTERNAL_SERVICE_TOKEN
+        generateValue: true
+
+      # ---- secrets YOU paste in when creating the Blueprint (sync: false) ----
+      - key: AUTH_DATABASE_URL
+        sync: false
+      - key: ORDER_DATABASE_URL
+        sync: false
+      - key: PAYMENT_DATABASE_URL
+        sync: false
+      - key: PRODUCT_MONGO_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: RABBITMQ_URL
+        sync: false
+      # Your Vercel URL, e.g. https://shopsphere-yourname.vercel.app (no trailing slash)
+      - key: CORS_ORIGIN
+        sync: false
